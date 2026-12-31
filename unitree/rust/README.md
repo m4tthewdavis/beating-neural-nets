@@ -39,3 +39,25 @@ cd unitree/rust && out/sim out/scene.mjb out/drops.bin --tempo 1.1
 | 1.1× | 33.8 | 97/128 |
 | 1.2× | 36.8 | 74/128 |
 | 1.35× | – | 0/32 (seeds 0–31) |
+
+## An evolved grip: 1.5 times faster in 174 bytes
+
+[`fast.bin`](fast.bin) comes from [a second policy](fast.rs) with new poses. It is faster and smaller, and it drops the pen more often.
+
+| | Original | Evolved |
+| --- | ---: | ---: |
+| Policy size | 365 bytes of Python, 287 of machine code | **174 bytes** of machine code |
+| Turns per minute, passing drops | 30.8 | **46.2** |
+| Drops passed (seeds 845230–845357) | **111/128** | 80/128 |
+| Drops passed (seeds 500000–500511) | **439/512 (85.7%)** | 299/512 (58.4%) |
+
+Each joint's eight poses are 4 bits each, packed into one 32-bit integer. A pose lasts four ticks, so the clock is also the number of bits to rotate: `joint.rotate_left(tick & !3)`, read as a signed number, is the next target. The starting offset is folded into the integers.
+
+Playing the original poses 1.5 times faster fails, so the new ones were evolved in the simulator from the originals, without gradients or demonstrations. An evolution strategy adapted the poses to the new speed, then precision was reduced from 8 bits to 4 only as fast as the grip could keep up. A genetic algorithm finished the search on the 4-bit values. Candidates ran for 4 simulated seconds on seeds 100000–101499. About two thirds of the evolved policy's failures are missed catches. The rest slip later in the minute.
+
+Run it in the Rust simulator, or in the original evaluator:
+
+~~~sh
+(cd unitree/rust && out/sim out/scene.mjb out/drops.bin --fast)
+python unitree/eval.py unitree/rust/fast.py
+~~~

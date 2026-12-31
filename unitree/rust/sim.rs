@@ -1,7 +1,7 @@
 //! Pen-spinning evaluator in Rust: the same drops, physics engine and scoring as
 //! `../eval.py`, without Python in the loop. `compare.py` builds the inputs.
 //!
-//!     sim scene.mjb drops.bin [--threads N] [--tempo X] [--full] [--dump FILE]
+//!     sim scene.mjb drops.bin [--threads N] [--fast] [--tempo X] [--full] [--dump FILE]
 //!     sim --bench
 
 use std::ffi::{CString, c_char, c_int, c_void};
@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+mod fast;
 mod policy;
 #[allow(dead_code)]
 mod offsets {
@@ -61,6 +62,7 @@ struct Outcome {
 }
 
 struct Options {
+    hand: unsafe extern "C" fn(*const f64, u32, *mut f64),
     tempo: f64,
     full: bool,
 }
@@ -169,7 +171,7 @@ impl World {
                 // Catch at the normal speed, then change tempo.
                 let settled = tick.saturating_sub(CATCH);
                 let beat = (tick - settled) as u32 + (settled as f64 * options.tempo) as u32;
-                policy::hand(eye.as_ptr(), beat, target.as_mut_ptr());
+                (options.hand)(eye.as_ptr(), beat, target.as_mut_ptr());
                 for (j, angle) in target.iter().enumerate() {
                     *self.ctrl.add(2 * j) = *angle;
                 }
@@ -239,6 +241,7 @@ fn bench() {
 fn main() {
     let mut files = Vec::new();
     let mut options = Options {
+        hand: policy::hand,
         tempo: 1.0,
         full: false,
     };
@@ -249,6 +252,7 @@ fn main() {
         let mut value = || args.next().expect("the option needs a value");
         match arg.as_str() {
             "--bench" => return bench(),
+            "--fast" => options.hand = fast::hand,
             "--full" => options.full = true,
             "--threads" => threads = value().parse().expect("--threads takes a count"),
             "--tempo" => options.tempo = value().parse().expect("--tempo takes a number"),
@@ -257,7 +261,9 @@ fn main() {
         }
     }
     let [scene, drops] = &files[..] else {
-        panic!("usage: sim scene.mjb drops.bin [--threads N] [--tempo X] [--full] [--dump FILE]")
+        panic!(
+            "usage: sim scene.mjb drops.bin [--threads N] [--fast] [--tempo X] [--full] [--dump FILE]"
+        )
     };
     assert_eq!(unsafe { mj_version() }, VERSION, "rebuild for this MuJoCo");
 

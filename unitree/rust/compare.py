@@ -38,9 +38,9 @@ def load():
     return blob, m, mujoco.MjData(m), friction
 
 
-def native():
-    """Map hand.bin as executable memory and wrap it like play(eye)."""
-    code = (HERE / "hand.bin").read_bytes()
+def native(name="hand.bin", ticks=48):
+    """Map a policy blob as executable memory and wrap it like play(eye)."""
+    code = (HERE / name).read_bytes()
     page = mmap.mmap(-1, len(code), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
     page.write(code)
     address = ctypes.addressof(ctypes.c_char.from_buffer(page))
@@ -49,8 +49,8 @@ def native():
 
     def play(eye):
         eye = (ctypes.c_double * 6)(*eye)
-        out = np.empty((48, 22))
-        for i in range(48):
+        out = np.empty((ticks, 22))
+        for i in range(ticks):
             call(eye, i, out[i].ctypes.data_as(f64s))
         return [], out
 
