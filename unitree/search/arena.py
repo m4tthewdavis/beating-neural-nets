@@ -41,10 +41,20 @@ def heading(eye):
     return atan2(eye[4], eye[3]) * 180 / pi % 180
 
 
-def join(eye, cups=()):
+def cups(path):
+    """The still catches in a file from catch.py, each for an equal range of headings."""
+    file = np.load(path)
+    wait, width = int(file["wait"]), 180 / len(file["poses"])
+    rows = enumerate(zip(file["poses"], file["offsets"], strict=True))
+    return [
+        (k * width, (k + 1) * width, pose, start, wait) for k, (pose, start) in rows
+    ]
+
+
+def join(eye, held=()):
     """The tick at which a drop joins the timeline, and the cup that holds it first."""
     turn, height, offset = START
-    for cup in cups:
+    for cup in held:
         low, high, _, start, _ = cup
         if (heading(eye) - low) % 180 < high - low:
             return int((turn * atan2(eye[4], eye[3]) + start) % 48), cup
@@ -81,7 +91,7 @@ def _attempt(job):
     REACH or more from it, averaged over every full turn. Off-balance pens wander
     further off until they tip out, long before a fall shows it.
     """
-    origin, (intro, loop, *cups), until, keep = job
+    origin, (intro, loop, *held), until, keep = job
     base, extra, speed = FRICTION
     loss, vel, qpos = M.dof_frictionloss[:22], D.qvel[:22], D.qpos
     radius, half = PEN
@@ -91,7 +101,7 @@ def _attempt(job):
         joins = first
         mujoco.mj_setState(M, D, state, STATE)
     else:
-        joins, cup = join(referee.drop(M, D, origin), cups)
+        joins, cup = join(referee.drop(M, D, origin), held)
         first = joins - (cup[4] if cup else 0)
     x, y, turns = 0.0, 0.0, 0.0
     trail = deque(maxlen=3)

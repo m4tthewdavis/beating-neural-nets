@@ -13,7 +13,7 @@ import argparse
 from time import monotonic
 
 import numpy as np
-from arena import Arena, original
+from arena import Arena, cups, original
 
 POSES, JOINTS = 8, 22
 SIZE = POSES * JOINTS
@@ -76,10 +76,10 @@ class Evolution:
         self.step *= np.exp(min(1, a / self.damping * (length - 1)))
 
 
-def settled(arena, catch, seeds, start_tick=HANDOVER):
+def settled(arena, catch, seeds, held=(), start_tick=HANDOVER):
     """States of caught pens at the handover, to resume from."""
     falls, _, _, states = arena.run(
-        [(NONE, beat(catch, 48))], seeds, start_tick, keep=True
+        [(NONE, beat(catch, 48), *held)], seeds, start_tick, keep=True
     )
     return [
         (start_tick, s) for s, fall in zip(states, falls[0], strict=True) if fall < 0
@@ -89,9 +89,10 @@ def settled(arena, catch, seeds, start_tick=HANDOVER):
 def evolve(arena, args, rng):
     """Resume from caught pens. Shorten the loop whenever the grip keeps up."""
     catch = original()
+    held = cups(args.cups) if args.cups else ()
     first = np.load(args.start)["poses"] if args.start else original()
     slow = np.tile(beat(catch, 48), (HANDOVER // 48, 1))
-    origins = settled(arena, catch, range(100000, 100128))
+    origins = settled(arena, catch, range(100000, 100128), held)
     evo = Evolution(first.ravel() / UNIT, args.step, rng)
     ticks, began, generation, slips = args.ticks, monotonic(), 0, []
     while monotonic() - began < args.minutes * 60:
@@ -155,6 +156,7 @@ def main():
     parser.add_argument(
         "--start", help="poses to start from, default: the 365-byte policy"
     )
+    parser.add_argument("--cups", help="still catches to start the pens from")
     parser.add_argument("--ticks", type=int, default=40, help="first loop length")
     parser.add_argument("--shortest", type=int, default=20, help="stop shortening here")
     parser.add_argument(
