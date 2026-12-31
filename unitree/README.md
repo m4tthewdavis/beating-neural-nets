@@ -61,7 +61,7 @@ def play(eye):
     return intro, loop
 ~~~
 
-To evolve poses instead of editing them, see [`search/`](search/). It produced [a 653-byte policy](653b-fast.py) that spins 1.6 times faster and passes 81% of drops, against 86% for the 365-byte one.
+To evolve poses instead of editing them, see [`search/`](search/). It produced [an 801-byte policy](801b-fast.py) that spins 1.6 times faster than the 365-byte one and passes as many drops, 86% of 640.
 
 ## What counts as a pass?
 

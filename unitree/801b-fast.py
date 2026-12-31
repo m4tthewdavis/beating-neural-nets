@@ -1,0 +1,3 @@
+def play(e):
+ P=[[((ord(c)+27)%256-128)*.014 for c in'ǆƫxƤsUƝƑǈƱ_ƋuDƘƎƓƖ|ƄƮkbLYrwƋǇifTVweŜZ2S<ęS>9]0a@ĕq-!GJ:.=^QU782=%vce,535nƊng%UJYzƅPr5XrVOHC<7/827;SD=516DBPE4KtƂ`_dEBGxƂfaD;ntƁ4);X-1FƁ1&@S"/4<73+IPCVA@D1ESEN7?_^Ǉƚƞƙ|gwƑǇƛƛƈdhxƋlo|ſbjw[bLxƃbWtZpCZW^ 55PG7V?Ĝ8/C30O;5,"D?=`HbĞ"C?3thdQPƐ~`ƎƣƟƖbƅsYƇƕƨƌxƣƨfFgeq}ƅpvEwUjƉƈe}{O=ǹE?[?8Q=ǹcFa44GHK.5IL@K<RC5P@ĒY4GK%4$ě%EǲǿĞ0 ĝǳ:ǮǽǦǱ/c]";AI88Up DEUC5CƝƊqƗuqƢƎƖƂmƨvgƧƇƫƣR0viX?![g7vƈc4ĕbąĊĊfohq#ǦĂĄhqkƏČǩǮǩǩ'[i::18]]for i in range(18)];a=((e[3]+1j*e[4])**1e-6).imag*1e6;h=a%3.1416;k=2*(h<0.0873)+(h>2.356)+(h>2.601)
+ return[P[15+k]]*42*(k>0)+[P[t//6%8]for t in range(int((-15.278875*a+[18.299-139.94*e[2],27.01,36.22][k])%48),144)],[P[8+t*8//30]for t in range(30)]

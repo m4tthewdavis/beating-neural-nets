@@ -3,6 +3,10 @@
 A plan is one timeline of joint targets, `intro` then `loop` repeated, with one
 row of 22 angles per 20 ms tick. A drop joins the timeline at a tick between 0
 and 47 that depends on what the camera saw, so all drops share one plan.
+
+A plan can end with cups, `(low, high, pose, offset, wait)`. A pen whose heading is
+between `low` and `high` degrees lands in that still pose, and after `wait` ticks
+joins the timeline at a tick that suits its heading.
 """
 
 import os
@@ -32,10 +36,19 @@ def original():
     return np.array([(ord(c) + 26) % 226 - 127 for c in text]).reshape(22, 8).T * 0.014
 
 
-def join(eye):
-    """The tick at which a drop joins the timeline."""
-    heading, height, offset = START
-    return int((heading * atan2(eye[4], eye[3]) + height * eye[2] + offset) % 48)
+def heading(eye):
+    """Degrees from 0 to 180: the pen looks the same from both ends."""
+    return atan2(eye[4], eye[3]) * 180 / pi % 180
+
+
+def join(eye, cups=()):
+    """The tick at which a drop joins the timeline, and the cup that holds it first."""
+    turn, height, offset = START
+    for cup in cups:
+        low, high, _, start, _ = cup
+        if (heading(eye) - low) % 180 < high - low:
+            return int((turn * atan2(eye[4], eye[3]) + start) % 48), cup
+    return int((turn * atan2(eye[4], eye[3]) + height * eye[2] + offset) % 48), None
 
 
 def _setup():
@@ -68,16 +81,18 @@ def _attempt(job):
     REACH or more from it, averaged over every full turn. Off-balance pens wander
     further off until they tip out, long before a fall shows it.
     """
-    origin, (intro, loop), until, keep = job
+    origin, (intro, loop, *cups), until, keep = job
     base, extra, speed = FRICTION
     loss, vel, qpos = M.dof_frictionloss[:22], D.qvel[:22], D.qpos
     radius, half = PEN
     loss[:] = base + extra
     if isinstance(origin, tuple):
         first, state = origin
+        joins = first
         mujoco.mj_setState(M, D, state, STATE)
     else:
-        first = join(referee.drop(M, D, origin))
+        joins, cup = join(referee.drop(M, D, origin), cups)
+        first = joins - (cup[4] if cup else 0)
     x, y, turns = 0.0, 0.0, 0.0
     trail = deque(maxlen=3)
     lap = 2 * len(loop)
@@ -85,9 +100,13 @@ def _attempt(job):
     for tick in range(first, until):
         if keep and tick % 50 == 0:
             trail.append((tick, _state()))
-        D.ctrl[::2] = (
-            intro[tick] if tick < len(intro) else loop[(tick - len(intro)) % len(loop)]
-        )
+        if tick < joins:
+            row = cup[2]
+        elif tick < len(intro):
+            row = intro[tick]
+        else:
+            row = loop[(tick - len(intro)) % len(loop)]
+        D.ctrl[::2] = row
         for _ in range(4):
             loss[:] = base + extra * np.exp(-((vel / speed) ** 2))
             mujoco.mj_step(M, D)
@@ -106,8 +125,9 @@ def _attempt(job):
             + (qpos[23] - MIDDLE[1]) * v
             + (qpos[24] - MIDDLE[2]) * z
         )
-        if (tick - first + 1) % lap == 0:
-            balance += max(0.0, 1 - (lean / lap / REACH) ** 2)
+        if (until - tick - 1) % lap == 0:
+            if tick - first + 1 >= lap:
+                balance += max(0.0, 1 - (lean / lap / REACH) ** 2)
             lean = 0.0
     return -1, turns / (2 * pi), _state() if keep else None, balance / laps
 
