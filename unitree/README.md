@@ -61,6 +61,8 @@ def play(eye):
     return intro, loop
 ~~~
 
+To evolve poses instead of editing them, see [`search/`](search/). It produced [a 653-byte policy](653b-fast.py) that spins 1.6 times faster and passes 81% of drops, against 86% for the 365-byte one.
+
 ## What counts as a pass?
 
 The wrist is fixed. All joints start at zero. A 230 mm × 16 mm cylindrical pen (35 g) drops from rest. Its center starts uniformly within a 3 cm square over the palm, 35–65 cm above the floor. Yaw is uniform over a full turn and pitch over ±10°. Physics runs at 200 Hz and control at 50 Hz.

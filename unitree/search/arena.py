@@ -1,0 +1,141 @@
+"""Run many pen-spinning attempts at once, on every CPU core.
+
+A plan is one timeline of joint targets, `intro` then `loop` repeated, with one
+row of 22 angles per 20 ms tick. A drop joins the timeline at a tick between 0
+and 47 that depends on what the camera saw, so all drops share one plan.
+"""
+
+import os
+import sys
+from collections import deque
+from math import atan2, pi
+from multiprocessing import Pool
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import eval as referee
+
+START = -15.278875, -139.94, 18.299  # gains for heading and height, and an offset
+MIDDLE = -0.1, 0.0, 0.118  # roughly where a held pen turns, in meters
+REACH = 0.04
+STATE = mujoco.mjtState.mjSTATE_INTEGRATION
+
+
+def original():
+    """The 365-byte policy's eight poses."""
+    text = (HERE.parent / "365b.py").read_text(encoding="utf-8")
+    text = text[text.index("in'") + 3 : text.index("'[")]
+    return np.array([(ord(c) + 26) % 226 - 127 for c in text]).reshape(22, 8).T * 0.014
+
+
+def join(eye):
+    """The tick at which a drop joins the timeline."""
+    heading, height, offset = START
+    return int((heading * atan2(eye[4], eye[3]) + height * eye[2] + offset) % 48)
+
+
+def _setup():
+    global M, D, FRICTION, PEN
+    with np.load(HERE.parent / "scene.npz") as s:
+        blob = s["mjb"].tobytes()
+        FRICTION = (
+            s["dynamic"].astype(float),
+            (s["static"] - s["dynamic"]).astype(float),
+            s["speed"].item(),
+        )
+    M = mujoco.MjModel.from_binary_path("hand.mjb", {"hand.mjb": blob})
+    D = mujoco.MjData(M)
+    PEN = M.geom_size[np.flatnonzero(M.geom_bodyid == M.nbody - 1)[0], :2]
+
+
+def _state():
+    state = np.empty(mujoco.mj_stateSize(M, STATE))
+    mujoco.mj_getState(M, D, state, STATE)
+    return state
+
+
+def _attempt(job):
+    """(origin, plan, until, keep) -> fall tick or -1, turns, state, balance
+
+    `origin` is a drop seed, or a (tick, state) pair to resume from. If the pen
+    falls and `keep` is set, the state is a pair from two to three seconds before.
+
+    Balance is 1 if the pen turns about its middle and 0 if it turns about a point
+    REACH or more from it, averaged over every full turn. Off-balance pens wander
+    further off until they tip out, long before a fall shows it.
+    """
+    origin, (intro, loop), until, keep = job
+    base, extra, speed = FRICTION
+    loss, vel, qpos = M.dof_frictionloss[:22], D.qvel[:22], D.qpos
+    radius, half = PEN
+    loss[:] = base + extra
+    if isinstance(origin, tuple):
+        first, state = origin
+        mujoco.mj_setState(M, D, state, STATE)
+    else:
+        first = join(referee.drop(M, D, origin))
+    x, y, turns = 0.0, 0.0, 0.0
+    trail = deque(maxlen=3)
+    lap = 2 * len(loop)
+    lean, balance, laps = 0.0, 0.0, max(1, (until - first) // lap)
+    for tick in range(first, until):
+        if keep and tick % 50 == 0:
+            trail.append((tick, _state()))
+        D.ctrl[::2] = (
+            intro[tick] if tick < len(intro) else loop[(tick - len(intro)) % len(loop)]
+        )
+        for _ in range(4):
+            loss[:] = base + extra * np.exp(-((vel / speed) ** 2))
+            mujoco.mj_step(M, D)
+        w, i, j, k = qpos[25:]
+        u, v, z = 1 - 2 * (j * j + k * k), 2 * (i * j + w * k), 2 * (i * k - w * j)
+        if (
+            qpos[24] - radius * max(0, 1 - z * z) ** 0.5 - half * abs(z) <= 0
+            or D.warning.number.any()
+        ):
+            return tick, turns / (2 * pi), trail[0] if trail else None, balance / laps
+        turns += x * v - y * u
+        x, y = u, v
+        # In the pen's own frame a constant offset stays put while the hand's averages out.
+        lean += (
+            (qpos[22] - MIDDLE[0]) * u
+            + (qpos[23] - MIDDLE[1]) * v
+            + (qpos[24] - MIDDLE[2]) * z
+        )
+        if (tick - first + 1) % lap == 0:
+            balance += max(0.0, 1 - (lean / lap / REACH) ** 2)
+            lean = 0.0
+    return -1, turns / (2 * pi), _state() if keep else None, balance / laps
+
+
+class Arena:
+    def __init__(self, workers=None):
+        self.pool = Pool(workers or os.cpu_count(), _setup)
+
+    def run(self, plans, origins, until, keep=False):
+        """Try every plan from every origin until timeline tick `until`,
+        which may differ by origin.
+
+        Returns fall ticks (-1 if the pen stayed up), turns and balance, each of
+        shape (plans, origins), plus the final states if `keep`.
+        """
+        ends = np.broadcast_to(until, len(origins)).tolist()
+        jobs = [
+            (o, plan, end, keep)
+            for plan in plans
+            for o, end in zip(origins, ends, strict=True)
+        ]
+        out = self.pool.map(_attempt, jobs, chunksize=1)
+        falls, turns, balance = (
+            np.array([o[i] for o in out]).reshape(len(plans), len(origins))
+            for i in (0, 1, 3)
+        )
+        return (
+            (falls, turns, balance, [o[2] for o in out])
+            if keep
+            else (falls, turns, balance)
+        )
