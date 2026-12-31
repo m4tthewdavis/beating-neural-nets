@@ -36,3 +36,7 @@ The 943-byte policy uses a 32-tick spin, the 801-byte and 653-byte ones a 30-tic
 - Evolving one catch for every heading, or adding position and tilt to the starting formula, left about 10% of drops uncaught.
 - Scoring a catch only on whether the pen stays up. The search found a pose that jammed the pen, so it never fell and never turned.
 - Evolving the 32-tick spin for another 18 minutes. Its balance score stayed level, but it lost 15 of 377 pens over a minute, against 7 before. The balance score no longer tells good spins apart at this level.
+- Letting the hand keep watching. Outside the one-look rules, the hand got a new noisy camera reading every tick, with the evaluator's fixed error for the whole drop and fresh jitter each time. It steered the fingers against departures from the pen's own usual path, and dropped to the slow loop for two turns when a fall looked likely. On the same 1,024 new drops, the 943-byte poses passed 960 without watching, 959 with steering and 962 with steering and slowing down.
+  - Late falls are sudden. In nine replayed falls, a tiny nudge 1 second before saved 94% of the pens, and one 0.6 seconds before saved 8%.
+  - Reacting has a price. Freezing a pen that was spinning well lost it 37–49% of the time.
+  - Better sight would not fix the catch. Choosing the best of three still poses for each drop kept about 97.4% of 8,000 pens with the noisy camera and 97.8% with perfect vision, against 96.8% with the pose for the pen's heading.
